@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="ne">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>पेपर कन्वर्टर | Bilingual Exam Paper OCR</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;700&display=swap" rel="stylesheet">
+<style>
+ *{box-sizing:border-box}
+ body{margin:0;background:#f2f5fb;color:#172033;font-family:"Noto Sans Devanagari",Arial,sans-serif}
+ header{background:linear-gradient(120deg,#102347,#2858a6);color:white;padding:25px 18px}
+ .wrap{max-width:1050px;margin:auto}
+ h1{margin:6px 0;font-size:clamp(25px,5vw,36px)}
+ header p{margin:0;color:#dce8ff}
+ main{max-width:1050px;margin:22px auto;padding:0 14px 35px}
+ .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+ .card{background:#fff;border:1px solid #dbe3ef;border-radius:17px;padding:18px;box-shadow:0 5px 18px #1720330a}
+ h2{font-size:18px;margin:0 0 14px}
+ .drop{border:2px dashed #91aee0;border-radius:13px;background:#f8fbff;padding:22px;text-align:center;transition:background .2s,border-color .2s;cursor:pointer}
+ .drop.dragover{background:#e8f0fe;border-color:#2563eb}
+ input,select,textarea{font:inherit;width:100%;padding:11px;border:1px solid #cbd5e1;border-radius:9px;background:white}
+ input[type="file"]{margin-top:8px;cursor:pointer}
+ label{display:block;font-weight:bold;font-size:13px;margin:13px 0 6px}
+ .meta-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+ .preview-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(95px,1fr));gap:10px;margin-top:12px}
+ .thumb{position:relative;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;background:#fff}
+ .thumb img{width:100%;height:88px;object-fit:cover;display:block}
+ .thumb .idx{position:absolute;top:4px;left:4px;background:#102347cc;color:#fff;font-size:11px;padding:2px 6px;border-radius:99px}
+ .thumb .rm{position:absolute;top:4px;right:4px;background:#ef4444;color:#fff;border:0;border-radius:50%;width:20px;height:20px;font-size:12px;line-height:20px;padding:0;cursor:pointer}
+ textarea{min-height:300px;line-height:1.8;resize:vertical;white-space:pre-wrap}
+ button{border:0;border-radius:10px;padding:12px 15px;font-weight:bold;font-size:15px;cursor:pointer;transition:opacity .2s}
+ button:hover{opacity:.9}
+ .primary{background:#2563eb;color:white;width:100%;margin-top:14px}
+ .primary:disabled{opacity:.6;cursor:wait}
+ .secondary{background:#e8efff;color:#1e4fb2;flex:1}
+ .danger{background:#fee2e2;color:#b91c1c;margin-top:8px;width:100%;padding:8px 12px;font-size:13px;display:none}
+ .buttons{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+ .hint{font-size:12px;color:#64748b;line-height:1.6}
+ .status{font-size:13px;color:#2455a4;margin-top:10px;min-height:22px;font-weight:500}
+ .progress-wrap{width:100%;height:8px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin-top:8px;display:none}
+ .progress-bar{height:100%;width:0%;background:#2563eb;transition:width .2s}
+ .pill{display:inline-block;background:#dcfce7;color:#166534;padding:5px 9px;border-radius:20px;font-size:12px;font-weight:bold;margin-bottom:10px}
+ @media(max-width:760px){.grid{grid-template-columns:1fr}.meta-grid{grid-template-columns:1fr}.card{padding:15px}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+</head>
+<body>
+<header>
+ <div class="wrap">
+ <div style="font-size:12px;letter-spacing:1.5px;font-weight:bold">SMART EDUCATION TOOL</div>
+ <h1>पेपर कन्वर्टर</h1>
+ <p>नेपाली र English प्रश्नपत्रका एक वा धेरै फोटोबाट क्रमश: डिजिटल टेक्स्ट निकाल्नुहोस्।</p>
+ </div>
+</header>
+
+<main>
+ <div class="grid">
+ <section class="card">
+ <h2>१. प्रश्नपत्रका फोटोहरू</h2>
+ <span class="pill">Browser OCR · बहु-फोटो सपोर्ट · नि:शुल्क</span>
+
+ <div class="drop" id="dropZone">
+ <div style="font-size:36px">📷</div>
+ <b>एक वा धेरै फोटो यहाँ तान्नुहोस् (Drag &amp; Drop) वा छान्नुहोस्</b>
+ <p class="hint">JPG, PNG, WEBP सपोर्ट हुन्छ · धेरै फोटो एकैपटक छान्न सकिन्छ</p>
+ <input id="image" type="file" accept="image/*" multiple>
+ </div>
+
+ <div class="preview-grid" id="previewGrid"></div>
+ <button class="danger" id="clearAll" type="button">सबै फोटो हटाउनुहोस्</button>
+
+ <label for="lang">भाषा पहिचान</label>
+ <select id="lang">
+ <option value="eng+nep">नेपाली + English (दुवै)</option>
+ <option value="nep">नेपाली मात्र</option>
+ <option value="eng">English मात्र</option>
+ </select>
+
+ <button class="primary" id="convert" type="button">सबै फोटो OCR चलाउनुहोस्</button>
+
+ <div class="progress-wrap" id="progressWrap">
+ <div class="progress-bar" id="progressBar"></div>
+ </div>
+ <div class="status" id="status">फोटो छानेपछि "सबै फोटो OCR चलाउनुहोस्" थिच्नुहोस्।</div>
+
+ <p class="hint">पहिलो पटक प्रयोग गर्दा OCR लाइब्रेरी र भाषा फाइल इन्टरनेटबाट लोड हुन्छ। तपाईंका फोटो कुनै सर्भरमा पठाइँदैनन्, सिधै ब्राउजरमै प्रशोधन हुन्छन्।</p>
+ </section>
+
+ <section class="card">
+ <h2>२. प्रश्नपत्रको विवरण र डिजिटल टेक्स्ट</h2>
+
+ <label for="schoolName">विद्यालयको नाम (School Name)</label>
+ <input id="schoolName" placeholder="जस्तै: श्री सरस्वती माध्यमिक विद्यालय">
+
+ <div class="meta-grid">
+  <div>
+   <label for="terminal">टर्मिनल / परीक्षा (Terminal)</label>
+   <input id="terminal" placeholder="जस्तै: First Terminal Exam">
+  </div>
+  <div>
+   <label for="subject">विषय (Subject)</label>
+   <input id="subject" placeholder="जस्तै: विज्ञान / Science">
+  </div>
+ </div>
+
+ <div class="meta-grid">
+  <div>
+   <label for="time">समय (Time)</label>
+   <input id="time" placeholder="जस्तै: ३ घण्टा">
+  </div>
+  <div>
+   <label for="passMarks">पास मार्क (Pass Marks)</label>
+   <input id="passMarks" placeholder="जस्तै: ३०">
+  </div>
+ </div>
+
+ <label for="fullMarks">पूर्णांक (Full Marks)</label>
+ <input id="fullMarks" placeholder="जस्तै: ७५">
+
+ <label for="questionGap">प्रश्नपछिको लाइन ग्याप (Line Gap)</label>
+ <select id="questionGap">
+  <option value="0">ग्याप नराख्ने (जस्ताको तस्तै)</option>
+  <option value="1" selected>१ लाइन ग्याप (प्रत्येक प्रश्नपछि)</option>
+  <option value="2">२ लाइन ग्याप (प्रत्येक प्रश्नपछि)</option>
+ </select>
+
+ <label for="result">OCR बाट निकालिएको टेक्स्ट (यहाँ सच्याउन सकिन्छ)</label>
+ <textarea id="result" placeholder="पहिचान भएको नेपाली र English टेक्स्ट क्रमश: यहाँ देखिनेछ..."></textarea>
+
+ <div class="buttons">
+ <button class="secondary" id="copy" type="button">टेक्स्ट कपी</button>
+ <button class="secondary" id="download" type="button">TXT डाउनलोड</button>
+ <button class="secondary" id="print" type="button">PDF / प्रिन्ट</button>
+ </div>
+ </section>
+ </div>
+
+ <section class="card" style="margin-top:16px">
+ <h2>राम्रो नतिजाको लागि सुझाव</h2>
+ <p class="hint">यो टूलले Tesseract.js ब्राउजर OCR इन्जिन प्रयोग गर्छ। छापिएका र स्पष्ट अक्षरहरूमा राम्रो नतिजा आउँछ। फोटो खिच्दा सीधा, पर्याप्त उज्यालो र छाया नपरेको हुनुपर्छ। हस्तलेखन (handwriting) मा केही गल्ती हुन सक्ने भएकाले प्रिन्ट गर्नुअघि टेक्स्ट जाँचेर सच्याउनुहोला।</p>
+ </section>
+</main>
+
+<script>
+ const fileInput = document.getElementById('image');
+ const dropZone = document.getElementById('dropZone');
+ const previewGrid = document.getElementById('previewGrid');
+ const clearAllBtn = document.getElementById('clearAll');
+ const statusEl = document.getElementById('status');
+ const progressWrap = document.getElementById('progressWrap');
+ const progressBar = document.getElementById('progressBar');
+ const resultEl = document.getElementById('result');
+ const convertBtn = document.getElementById('convert');
+ const questionGapEl = document.getElementById('questionGap');
+
+ let selectedFiles = [];
+ let previewUrls = [];
+
+ function formatOcrText(rawText) {
+ return String(rawText || '')
+ .replace(/\\r\\n|\\n|\\r/g, '\n')
+ .replace(/\r\n|\r/g, '\n')
+ .replace(/[ \t]+\n/g, '\n')
+ .replace(/\n{3,}/g, '\n\n')
+ .trim();
+ }
+
+ function applyQuestionGap(text) {
+  const clean = formatOcrText(text);
+  const gapCount = parseInt(questionGapEl.value || '0', 10);
+  if (!clean || gapCount <= 0) return clean;
+  const gapStr = '\n'.repeat(gapCount + 1);
+  const lines = clean.split('\n');
+  const out = [];
+  const qStartRegex = /^\s*(?:(?:Q\.?\s*|प्र\.\s*|प्रश्न\s*)?(?:\d+|[०-९]+)[.)\]]\s+)/i;
+
+  for (let i = 0; i < lines.length; i++) {
+   const line = lines[i];
+   if (i > 0 && qStartRegex.test(line) && lines[i - 1].trim() !== '') {
+    out.push('\n'.repeat(gapCount) + line);
+   } else {
+    out.push(line);
+   }
+  }
+  return out.join('\n').replace(/\n{4,}/g, gapStr);
+ }
+
+ function getPaperHeaderText() {
+  const school = document.getElementById('schoolName').value.trim();
+  const terminal = document.getElementById('terminal').value.trim();
+  const subject = document.getElementById('subject').value.trim();
+  const time = document.getElementById('time').value.trim();
+  const passMarks = document.getElementById('passMarks').value.trim();
+  const fullMarks = document.getElementById('fullMarks').value.trim();
+
+  const lines = [];
+  if (school) lines.push(school);
+  if (terminal) lines.push(terminal);
+  if (subject) lines.push('विषय: ' + subject);
+  if (time) lines.push('समय: ' + time);
+  if (passMarks) lines.push('पास मार्क (PM): ' + passMarks);
+  if (fullMarks) lines.push('पूर्णांक (FM): ' + fullMarks);
+  return lines.join('\n');
+ }
+
+ function revokePreviews() {
+ previewUrls.forEach((u) => URL.revokeObjectURL(u));
+ previewUrls = [];
+ }
+
+ function renderPreviews() {
+ revokePreviews();
+ previewGrid.innerHTML = '';
+ selectedFiles.forEach((f, idx) => {
+ const url = URL.createObjectURL(f);
+ previewUrls.push(url);
+ const item = document.createElement('div');
+ item.className = 'thumb';
+ const img = document.createElement('img');
+ img.src = url;
+ img.alt = f.name || ('Photo ' + (idx + 1));
+ const badge = document.createElement('span');
+ badge.className = 'idx';
+ badge.textContent = String(idx + 1);
+ const rm = document.createElement('button');
+ rm.className = 'rm';
+ rm.type = 'button';
+ rm.title = 'हटाउनुहोस्';
+ rm.textContent = '×';
+ rm.onclick = () => {
+ selectedFiles.splice(idx, 1);
+ renderPreviews();
+ statusEl.textContent = selectedFiles.length
+ ? selectedFiles.length + ' वटा फोटो तयार छन्।'
+ : 'फोटो छानेपछि "सबै फोटो OCR चलाउनुहोस्" थिच्नुहोस्।';
+ };
+ item.appendChild(img);
+ item.appendChild(badge);
+ item.appendChild(rm);
+ previewGrid.appendChild(item);
+ });
+ clearAllBtn.style.display = selectedFiles.length > 0 ? 'block' : 'none';
+ }
+
+ function addFiles(fileList) {
+ const incoming = Array.from(fileList || []).filter((f) => f && f.type && f.type.startsWith('image/'));
+ if (!incoming.length) {
+ statusEl.textContent = 'कृपया मान्य फोटो (JPG, PNG, WEBP) मात्र छान्नुहोस्।';
+ return;
+ }
+ selectedFiles = selectedFiles.concat(incoming);
+ renderPreviews();
+ statusEl.textContent = selectedFiles.length + ' वटा फोटो तयार छन्। अब "सबै फोटो OCR चलाउनुहोस्" थिच्नुहोस्।';
+ }
+
+ fileInput.addEventListener('change', (e) => {
+ addFiles(e.target.files);
+ fileInput.value = '';
+ });
+
+ clearAllBtn.addEventListener('click', () => {
+ selectedFiles = [];
+ renderPreviews();
+ resultEl.value = '';
+ statusEl.textContent = 'सबै फोटो हटाइयो। नयाँ फोटो छान्नुहोस्।';
+ });
+
+ dropZone.addEventListener('dragover', (e) => {
+ e.preventDefault();
+ dropZone.classList.add('dragover');
+ });
+ dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+ dropZone.addEventListener('drop', (e) => {
+ e.preventDefault();
+ dropZone.classList.remove('dragover');
+ if (e.dataTransfer && e.dataTransfer.files) {
+ addFiles(e.dataTransfer.files);
+ }
+ });
+
+ function prepareImage(source) {
+ return new Promise((resolve, reject) => {
+ const img = new Image();
+ const tempUrl = URL.createObjectURL(source);
+ img.onload = () => {
+ URL.revokeObjectURL(tempUrl);
+ const maxDim = 2400;
+ const scale = Math.min(2.2, maxDim / Math.max(img.width, img.height));
+ const c = document.createElement('canvas');
+ c.width = Math.max(1, Math.round(img.width * scale));
+ c.height = Math.max(1, Math.round(img.height * scale));
+ const ctx = c.getContext('2d');
+ ctx.fillStyle = '#ffffff';
+ ctx.fillRect(0, 0, c.width, c.height);
+ ctx.drawImage(img, 0, 0, c.width, c.height);
+ c.toBlob((b) => (b ? resolve(b) : reject(new Error('फोटो प्रशोधन हुन सकेन।'))), 'image/png');
+ };
+ img.onerror = () => {
+ URL.revokeObjectURL(tempUrl);
+ reject(new Error('फोटो खोल्न सकिएन।'));
+ };
+ img.src = tempUrl;
+ });
+ }
+
+ convertBtn.onclick = async () => {
+ if (!selectedFiles.length) {
+ statusEl.textContent = 'पहिले कम्तीमा एउटा प्रश्नपत्रको फोटो छान्नुहोस्।';
+ return;
+ }
+ if (!window.Tesseract) {
+ statusEl.textContent = 'OCR लाइब्रेरी लोड भएन। इन्टरनेट जडान जाँचेर पेज रिफ्रेस गर्नुहोस्।';
+ return;
+ }
+
+ convertBtn.disabled = true;
+ resultEl.value = '';
+ progressWrap.style.display = 'block';
+ progressBar.style.width = '0%';
+ let worker = null;
+ const total = selectedFiles.length;
+ const combinedParts = [];
+
+ try {
+ const langs = document.getElementById('lang').value;
+ statusEl.textContent = 'OCR इन्जिन र भाषा फाइल लोड हुँदैछ...';
+ let currentIdx = 0;
+
+ worker = await Tesseract.createWorker(langs, 1, {
+ logger: (m) => {
+ if (m.status === 'recognizing text') {
+ const singlePct = m.progress || 0;
+ const overallPct = Math.round(((currentIdx + singlePct) / total) * 100);
+ progressBar.style.width = overallPct + '%';
+ statusEl.textContent = 'फोटो ' + (currentIdx + 1) + '/' + total + ' पढिँदैछ... ' + Math.round(singlePct * 100) + '%';
+ } else if (m.status === 'loading language traineddata') {
+ statusEl.textContent = 'भाषा फाइल डाउनलोड हुँदैछ (पहिलो पटक केही समय लाग्न सक्छ)...';
+ }
+ }
+ });
+
+ for (let i = 0; i < total; i++) {
+ currentIdx = i;
+ statusEl.textContent = 'फोटो ' + (i + 1) + '/' + total + ' प्रशोधन हुँदैछ...';
+ const processed = await prepareImage(selectedFiles[i]);
+ const { data } = await worker.recognize(processed);
+ const cleanPage = applyQuestionGap(data && data.text ? data.text : '');
+ if (cleanPage) {
+ if (total > 1) {
+ combinedParts.push('--- पृष्ठ ' + (i + 1) + ' ---\n' + cleanPage);
+ } else {
+ combinedParts.push(cleanPage);
+ }
+ }
+ resultEl.value = combinedParts.join('\n\n');
+ }
+
+ progressBar.style.width = '100%';
+ statusEl.textContent = resultEl.value.trim()
+ ? '✅ ' + total + ' फोटोको OCR पूरा भयो। कृपया टेक्स्ट जाँचेर सच्याउनुहोस्।'
+ : '⚠️ टेक्स्ट भेटिएन। स्पष्ट र सीधा फोटो प्रयोग गरेर फेरि प्रयास गर्नुहोस्।';
+ } catch (e) {
+ console.error(e);
+ statusEl.textContent = '❌ OCR चल्न सकेन: ' + (e && e.message ? e.message : e);
+ } finally {
+ if (worker) {
+ try { await worker.terminate(); } catch (e) {}
+ }
+ convertBtn.disabled = false;
+ setTimeout(() => { progressWrap.style.display = 'none'; }, 1500);
+ }
+ };
+
+ questionGapEl.addEventListener('change', () => {
+  if (resultEl.value.trim()) {
+   const collapsed = formatOcrText(resultEl.value).replace(/\n{2,}/g, '\n');
+   resultEl.value = applyQuestionGap(collapsed);
+  }
+ });
+
+ document.getElementById('copy').onclick = async () => {
+ const text = applyQuestionGap(resultEl.value);
+ if (!text) {
+ statusEl.textContent = 'कपी गर्नको लागि पहिले टेक्स्ट निकाल्नुहोस्।';
+ return;
+ }
+ const header = getPaperHeaderText();
+ const finalOutput = header ? header + '\n\n' + text : text;
+ try {
+ await navigator.clipboard.writeText(finalOutput);
+ statusEl.textContent = '✅ टेक्स्ट कपी भयो।';
+ } catch (e) {
+ resultEl.select();
+ document.execCommand('copy');
+ statusEl.textContent = '✅ टेक्स्ट कपी गरियो।';
+ }
+ };
+
+ document.getElementById('download').onclick = () => {
+ const text = applyQuestionGap(resultEl.value);
+ if (!text) {
+ statusEl.textContent = 'डाउनलोड गर्नको लागि पहिले टेक्स्ट निकाल्नुहोस्।';
+ return;
+ }
+ const header = getPaperHeaderText();
+ const finalOutput = header ? header + '\n\n' + text : text;
+ const blob = new Blob([finalOutput], { type: 'text/plain;charset=utf-8' });
+ const url = URL.createObjectURL(blob);
+ const a = document.createElement('a');
+ a.href = url;
+ a.download = 'paper-converter.txt';
+ a.click();
+ URL.revokeObjectURL(url);
+ };
+
+ document.getElementById('print').onclick = () => {
+ const text = applyQuestionGap(resultEl.value);
+ if (!text) {
+ statusEl.textContent = 'प्रिन्ट गर्नको लागि पहिले टेक्स्ट निकाल्नुहोस्।';
+ return;
+ }
+ const school = document.getElementById('schoolName').value.trim();
+ const terminal = document.getElementById('terminal').value.trim();
+ const subject = document.getElementById('subject').value.trim();
+ const time = document.getElementById('time').value.trim();
+ const passMarks = document.getElementById('passMarks').value.trim();
+ const fullMarks = document.getElementById('fullMarks').value.trim();
+
+ const w = window.open('', '_blank');
+ if (!w) {
+ statusEl.textContent = 'प्रिन्ट गर्न Popup अनुमति दिनुहोस्।';
+ return;
+ }
+ const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+ let headerHtml = '';
+ if (school) headerHtml += '<h2 style="text-align:center;margin:0 0 4px;">' + esc(school) + '</h2>';
+ if (terminal) headerHtml += '<h3 style="text-align:center;margin:0 0 10px;font-weight:normal;">' + esc(terminal) + '</h3>';
+ if (subject) headerHtml += '<div style="text-align:center;font-weight:bold;margin-bottom:8px;">विषय: ' + esc(subject) + '</div>';
+ if (time || passMarks || fullMarks) {
+  headerHtml += '<div style="display:flex;justify-content:space-between;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:16px;font-size:14px;">';
+  headerHtml += '<span>' + (time ? 'समय: ' + esc(time) : '') + '</span>';
+  headerHtml += '<span>' + (passMarks ? 'पास मार्क: ' + esc(passMarks) : '') + '</span>';
+  headerHtml += '<span>' + (fullMarks ? 'पूर्णांक: ' + esc(fullMarks) : '') + '</span>';
+  headerHtml += '</div>';
+ }
+
+ w.document.write(
+ '<!DOCTYPE html><html lang="ne"><head><meta charset="utf-8">' +
+ '<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;700&display=swap" rel="stylesheet">' +
+ '<style>body{font-family:"Noto Sans Devanagari",Arial,sans-serif;margin:35px;line-height:1.8}pre{white-space:pre-wrap;font:16px/1.8 "Noto Sans Devanagari",Arial,sans-serif}</style>' +
+ '</head><body>' + headerHtml + '<pre>' + esc(text) + '</pre></body></html>'
+ );
+ w.document.close();
+ w.focus();
+ setTimeout(() => w.print(), 300);
+ };
+</script>
+</body>
+</html>
