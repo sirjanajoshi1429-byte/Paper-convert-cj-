@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="ne">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Paper Converter v4 (OCR + Preprocessing + Public Gallery)</title>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f7f5;
+      --card: #ffffff;
+      --accent: #1a73e8;
+      --accent-dark: #1557b0;
+      --gallery-accent: #7c3aed;
+      --gallery-accent-dark: #6d28d9;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #d1d5db;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Devanagari", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+    h1 {
+      font-size: 1.5rem;
+      margin: 0 0 4px;
+    }
+    h2 {
+      font-size: 1.2rem;
+      margin: 0 0 6px;
+    }
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.92rem;
+      margin: 0 0 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .drop-zone {
+      border: 2px dashed var(--accent);
+      border-radius: 12px;
+      padding: 22px 16px;
+      text-align: center;
+      cursor: pointer;
+      background: #f0f6ff;
+      transition: background 0.2s ease;
+      display: block;
+    }
+    .drop-zone:hover { background: #e3efff; }
+    .drop-zone input { display: none; }
+    .controls {
+      display: grid;
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .control-row label {
+      font-size: 0.92rem;
+      font-weight: 600;
+    }
+    input[type="range"] {
+      flex: 1;
+      min-width: 160px;
+      accent-color: var(--accent);
+    }
+    input[type="text"], select {
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.92rem;
+      background: #fff;
+      font-family: inherit;
+    }
+    .previews {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .preview-box {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px;
+      background: #fafafa;
+      text-align: center;
+    }
+    .preview-box span {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+    canvas, .preview-box img {
+      max-width: 100%;
+      max-height: 360px;
+      border-radius: 6px;
+      display: block;
+      margin: 0 auto;
+    }
+    .btn-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+    }
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    button.primary {
+      background: var(--accent);
+      color: #fff;
+      flex: 1;
+    }
+    button.primary:hover:not(:disabled) { background: var(--accent-dark); }
+    button.primary:disabled {
+      background: #9ca3af;
+      cursor: not-allowed;
+    }
+    button.gallery-btn {
+      background: var(--gallery-accent);
+      color: #fff;
+    }
+    button.gallery-btn:hover:not(:disabled) { background: var(--gallery-accent-dark); }
+    button.gallery-btn:disabled {
+      background: #c4b5fd;
+      cursor: not-allowed;
+    }
+    button.secondary {
+      background: #e5e7eb;
+      color: var(--text);
+    }
+    button.danger {
+      background: #fee2e2;
+      color: #b91c1c;
+    }
+    progress {
+      width: 100%;
+      height: 10px;
+      margin-top: 10px;
+      display: none;
+    }
+    .status {
+      font-size: 0.88rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+    textarea {
+      width: 100%;
+      min-height: 190px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.92rem;
+      resize: vertical;
+    }
+
+    /* Share to Public Gallery Form */
+    .publish-box {
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+    .publish-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .publish-grid input { width: 100%; }
+    .notice {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      color: #92400e;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.83rem;
+      margin-bottom: 12px;
+    }
+
+    /* Public Gallery */
+    .gallery-toolbar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .gallery-toolbar input[type="text"] {
+      flex: 1;
+      min-width: 180px;
+    }
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 14px;
+    }
+    .g-item {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      background: #fafafa;
+      display: flex;
+      flex-direction: column;
+    }
+    .g-item img {
+      width: 100%;
+      height: 155px;
+      object-fit: cover;
+      background: #e5e7eb;
+      cursor: pointer;
+    }
+    .g-body {
+      padding: 10px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .g-title {
+      font-weight: 700;
+      font-size: 0.95rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .g-meta {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .g-badge {
+      display: inline-block;
+      background: #ede9fe;
+      color: #5b21b6;
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      width: fit-content;
+    }
+    .g-snippet {
+      font-size: 0.82rem;
+      color: #374151;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .g-actions {
+      display: flex;
+      gap: 6px;
+      margin-top: auto;
+      padding-top: 8px;
+    }
+    .g-actions button {
+      padding: 6px 8px;
+      font-size: 0.8rem;
+      border-radius: 7px;
+      flex: 1;
+    }
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 24px 12px;
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+      font-size: 0.9rem;
+    }
+
+    /* Modal */
+    .modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.75);
+      z-index: 999;
+      padding: 16px;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal.open { display: flex; }
+    .modal-card {
+      background: #fff;
+      border-radius: 16px;
+      max-width: 720px;
+      width: 100%;
+      max-height: 90vh;
+      overflow: auto;
+      padding: 18px;
+      position: relative;
+    }
+    .modal-card img {
+      width: 100%;
+      max-height: 360px;
+      object-fit: contain;
+      border-radius: 10px;
+      background: #f3f4f6;
+      margin-bottom: 12px;
+    }
+    .modal-close {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      background: #e5e7eb;
+      color: #1f2937;
+      border-radius: 50%;
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      font-size: 18px;
+      line-height: 32px;
+    }
+    .modal-text {
+      white-space: pre-wrap;
+      background: #f9fafb;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.88rem;
+      max-height: 220px;
+      overflow: auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Paper Converter</h1>
+    <p class="subtitle">Grayscale &amp; contrast preprocessing before OCR + Public Gallery (पब्लिक ग्यालरी)</p>
+
+    <div class="card">
+      <label class="drop-zone" for="imageInput">
+        <strong>Tap to upload or take a photo</strong><br />
+        <small>Supports JPG, PNG, WebP</small>
+        <input id="imageInput" type="file" accept="image/*" />
+      </label>
+
+      <div class="controls">
+        <div class="control-row">
+          <label for="grayscaleToggle">Grayscale conversion</label>
+          <input id="grayscaleToggle" type="checkbox" checked />
+        </div>
+        <div class="control-row">
+          <label for="contrastRange">Contrast: <span id="contrastVal">1.4</span>x</label>
+          <input id="contrastRange" type="range" min="0.5" max="3.0" step="0.1" value="1.4" />
+        </div>
+        <div class="control-row">
+          <label for="langSelect">Language</label>
+          <select id="langSelect">
+            <option value="eng" selected>English</option>
+            <option value="nep">Nepali</option>
+            <option value="eng+nep">English + Nepali</option>
+            <option value="hin">Hindi</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="previews" id="previews" style="display:none;">
+        <div class="preview-box">
+          <span>Original</span>
+          <img id="originalImg" alt="Original upload preview" />
+        </div>
+        <div class="preview-box">
+          <span>Preprocessed (sent to OCR)</span>
+          <canvas id="processedCanvas"></canvas>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button id="runOcrBtn" class="primary" disabled>Run OCR</button>
+        <button id="resetBtn" class="secondary">Reset Filters</button>
+      </div>
+      <progress id="progressBar" max="1" value="0"></progress>
+      <div class="status" id="statusText">Select an image to begin.</div>
+    </div>
+
+    <div class="card">
+      <div class="control-row" style="margin-bottom:8px;">
+        <label for="outputText">Extracted Text</label>
+        <div style="display:flex; gap:8px;">
+          <button id="copyBtn" class="secondary" style="padding:6px 12px; font-size:0.85rem;">Copy</button>
+          <button id="downloadBtn" class="secondary" style="padding:6px 12px; font-size:0.85rem;">Download .txt</button>
+        </div>
+      </div>
+      <textarea id="outputText" placeholder="OCR output will appear here..."></textarea>
+
+      <div class="publish-box">
+        <label style="display:block; font-size:0.92rem; font-weight:700; margin-bottom:8px;">
+          पब्लिक ग्यालरीमा सेयर गर्नुहोस् (Share to Public Gallery)
+        </label>
+        <div class="publish-grid">
+          <input id="galleryTitle" type="text" placeholder="शीर्षक / Subject (उदा. कक्षा १० गणित)" />
+          <input id="galleryAuthor" type="text" placeholder="तपाईंको नाम / Uploader Name" />
+        </div>
+        <div class="control-row">
+          <label style="font-weight:400; font-size:0.85rem; display:flex; align-items:center; gap:6px;">
+            <input id="publicConsent" type="checkbox" />
+            अन्य प्रयोगकर्ताहरूले यो फोटो र टेक्स्ट हेर्न सकून्।
+          </label>
+          <button id="publishBtn" class="gallery-btn" disabled>ग्यालरीमा सेयर गर्नुहोस्</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Public Gallery Section -->
+    <div class="card">
+      <div class="control-row" style="margin-bottom:6px;">
+        <h2>पब्लिक ग्यालरी (Public Gallery)</h2>
+        <span id="galleryCount" class="g-badge">0 फोटोहरू</span>
+      </div>
+      <p class="subtitle" style="margin-bottom:10px;">अन्य प्रयोगकर्ताहरूले अपलोड गरेका प्रश्नपत्र र नोटका फोटोहरू यहाँ हेर्न, खोज्न र OCR मा लोड गर्न सकिन्छ।</p>
+
+      <div class="notice">
+        <strong>नोट:</strong> यो सिंगल HTML फाइलले हाल फोटोहरू यही ब्राउजरको <code>localStorage</code> मा सेभ गर्छ। सबै इन्टरनेट प्रयोगकर्ताबीच फोटो साझा गर्न Firebase (Firestore/Storage) वा Supabase जस्तो backend जोड्न सकिन्छ।
+      </div>
+
+      <div class="gallery-toolbar">
+        <input id="gallerySearch" type="text" placeholder="शीर्षक, नाम वा टेक्स्ट खोज्नुहोस्..." />
+        <select id="galleryFilterLang">
+          <option value="all">सबै भाषा (All)</option>
+          <option value="eng">English</option>
+          <option value="nep">Nepali</option>
+          <option value="eng+nep">English + Nepali</option>
+          <option value="hin">Hindi</option>
+        </select>
+        <button id="refreshGalleryBtn" class="secondary" style="padding:8px 12px; font-size:0.85rem;">Refresh</button>
+      </div>
+
+      <div id="galleryGrid" class="gallery-grid"></div>
+    </div>
+  </div>
+
+  <!-- Lightbox / Details Modal -->
+  <div id="galleryModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <button id="modalClose" class="modal-close" aria-label="Close">&times;</button>
+      <h2 id="modalTitle" style="margin-bottom:4px; padding-right:36px;"></h2>
+      <div id="modalMeta" class="g-meta" style="margin-bottom:10px;"></div>
+      <img id="modalImg" alt="Gallery paper preview" />
+      <div id="modalText" class="modal-text"></div>
+      <div class="btn-row">
+        <button id="modalLoadBtn" class="primary">OCR मा लोड गर्नुहोस्</button>
+        <button id="modalCopyBtn" class="secondary">टेक्स्ट कपी गर्नुहोस्</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const imageInput = document.getElementById("imageInput");
+    const grayscaleToggle = document.getElementById("grayscaleToggle");
+    const contrastRange = document.getElementById("contrastRange");
+    const contrastVal = document.getElementById("contrastVal");
+    const langSelect = document.getElementById("langSelect");
+    const previews = document.getElementById("previews");
+    const originalImg = document.getElementById("originalImg");
+    const processedCanvas = document.getElementById("processedCanvas");
+    const runOcrBtn = document.getElementById("runOcrBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const progressBar = document.getElementById("progressBar");
+    const statusText = document.getElementById("statusText");
+    const outputText = document.getElementById("outputText");
+    const copyBtn = document.getElementById("copyBtn");
+    const downloadBtn = document.getElementById("downloadBtn");
+
+    // Gallery DOM refs
+    const galleryTitle = document.getElementById("galleryTitle");
+    const galleryAuthor = document.getElementById("galleryAuthor");
+    const publicConsent = document.getElementById("publicConsent");
+    const publishBtn = document.getElementById("publishBtn");
+    const gallerySearch = document.getElementById("gallerySearch");
+    const galleryFilterLang = document.getElementById("galleryFilterLang");
+    const refreshGalleryBtn = document.getElementById("refreshGalleryBtn");
+    const galleryGrid = document.getElementById("galleryGrid");
+    const galleryCount = document.getElementById("galleryCount");
+
+    // Modal DOM refs
+    const galleryModal = document.getElementById("galleryModal");
+    const modalClose = document.getElementById("modalClose");
+    const modalTitle = document.getElementById("modalTitle");
+    const modalMeta = document.getElementById("modalMeta");
+    const modalImg = document.getElementById("modalImg");
+    const modalText = document.getElementById("modalText");
+    const modalLoadBtn = document.getElementById("modalLoadBtn");
+    const modalCopyBtn = document.getElementById("modalCopyBtn");
+
+    const STORAGE_KEY = "paper_converter_public_gallery_v4";
+    const LANG_LABELS = {
+      eng: "English",
+      nep: "Nepali",
+      "eng+nep": "English + Nepali",
+      hin: "Hindi"
+    };
+
+    let sourceImage = null;
+    let currentImageDataUrl = "";
+    let activeModalItem = null;
+
+    // Sample SVG placeholders so initial gallery looks rich offline
+    function makeSampleSvg(heading, line1, line2, bg, fg) {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="380" viewBox="0 0 600 380">
+        <rect width="600" height="380" fill="${bg}" rx="16"/>
+        <rect x="34" y="34" width="532" height="312" fill="#ffffff" stroke="#d1d5db" stroke-width="2" rx="10"/>
+        <text x="60" y="96" font-family="sans-serif" font-size="26" font-weight="bold" fill="${fg}">${heading}</text>
+        <line x1="60" y1="118" x2="540" y2="118" stroke="#e5e7eb" stroke-width="2"/>
+        <text x="60" y="168" font-family="sans-serif" font-size="20" fill="#374151">${line1}</text>
+        <text x="60" y="212" font-family="sans-serif" font-size="20" fill="#374151">${line2}</text>
+        <text x="60" y="295" font-family="sans-serif" font-size="15" fill="#6b7280">Sample Public Gallery Item</text>
+      </svg>`;
+      return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    }
+
+    const DEFAULT_ITEMS = [
+      {
+        id: "sample-1",
+        title: "Sample: Class 10 Science Note",
+        author: "Aarav Sharma",
+        lang: "eng",
+        createdAt: "2026-12-25T10:30:00Z",
+        imageDataUrl: makeSampleSvg(
+          "Class 10 Science",
+          "1. State Ohm's Law and its SI unit.",
+          "2. Define photosynthesis with equation.",
+          "#eff6ff",
+          "#1d4ed8"
+        ),
+        text: "Class 10 Science\n1. State Ohm's Law and its SI unit.\n2. Define photosynthesis with equation.",
+        isSample: true
+      },
+      {
+        id: "sample-2",
+        title: "नमूना: कक्षा ९ नेपाली प्रश्नपत्र",
+        author: "Sita Thapa",
+        lang: "eng+nep",
+        createdAt: "2026-12-26T08:15:00Z",
+        imageDataUrl: makeSampleSvg(
+          "कक्षा ९ नेपाली / English",
+          "१. तलका प्रश्नको छोटो उत्तर लेख्नुहोस्।",
+          "2. Write a short essay on Discipline.",
+          "#f5f3ff",
+          "#6d28d9"
+        ),
+        text: "कक्षा ९ नेपाली / English\n१. तलका प्रश्नको छोटो उत्तर लेख्नुहोस्।\n2. Write a short essay on Discipline.",
+        isSample: true
+      }
+    ];
+
+    function preprocessImage() {
+      if (!sourceImage) return;
+      const ctx = processedCanvas.getContext("2d");
+      processedCanvas.width = sourceImage.naturalWidth;
+      processedCanvas.height = sourceImage.naturalHeight;
+      ctx.drawImage(sourceImage, 0, 0);
+
+      const imageData = ctx.getImageData(0, 0, processedCanvas.width, processedCanvas.height);
+      const data = imageData.data;
+      const useGrayscale = grayscaleToggle.checked;
+      const contrast = parseFloat(contrastRange.value);
+
+      for (let i = 0; i < data.length; i += 4) {
+        let r = data[i];
+        let g = data[i + 1];
+        let b = data[i + 2];
+
+        if (useGrayscale) {
+          const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+          r = g = b = gray;
+        }
+
+        // Apply contrast adjustment around midpoint 128
+        data[i] = Math.min(255, Math.max(0, (r - 128) * contrast + 128));
+        data[i + 1] = Math.min(255, Math.max(0, (g - 128) * contrast + 128));
+        data[i + 2] = Math.min(255, Math.max(0, (b - 128) * contrast + 128));
+      }
+
+      ctx.putImageData(imageData, 0, 0);
+    }
+
+    function loadDataUrlIntoEditor(dataUrl, labelText) {
+      const img = new Image();
+      img.onload = () => {
+        sourceImage = img;
+        currentImageDataUrl = dataUrl;
+        originalImg.src = dataUrl;
+        previews.style.display = "grid";
+        preprocessImage();
+        runOcrBtn.disabled = false;
+        publishBtn.disabled = !publicConsent.checked;
+        statusText.textContent = labelText || "Image loaded and preprocessed. Ready for OCR.";
+      };
+      img.src = dataUrl;
+    }
+
+    imageInput.addEventListener("change", (event) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        loadDataUrlIntoEditor(e.target.result, "Image loaded and preprocessed. Ready for OCR.");
+      };
+      reader.readAsDataURL(file);
+    });
+
+    grayscaleToggle.addEventListener("change", preprocessImage);
+    contrastRange.addEventListener("input", () => {
+      contrastVal.textContent = parseFloat(contrastRange.value).toFixed(1);
+      preprocessImage();
+    });
+
+    resetBtn.addEventListener("click", () => {
+      grayscaleToggle.checked = true;
+      contrastRange.value = "1.4";
+      contrastVal.textContent = "1.4";
+      preprocessImage();
+    });
+
+    runOcrBtn.addEventListener("click", async () => {
+      if (!sourceImage) return;
+      runOcrBtn.disabled = true;
+      progressBar.style.display = "block";
+      progressBar.value = 0;
+      statusText.textContent = "Running OCR on preprocessed image...";
+      outputText.value = "";
+
+      try {
+        const result = await Tesseract.recognize(processedCanvas, langSelect.value, {
+          logger: (m) => {
+            if (m.status) {
+              statusText.textContent = m.status + (m.progress ? " (" + Math.round(m.progress * 100) + "%)" : "");
+            }
+            if (typeof m.progress === "number") {
+              progressBar.value = m.progress;
+            }
+          }
+        });
+        outputText.value = result.data.text || "";
+        statusText.textContent = "OCR complete.";
+      } catch (err) {
+        statusText.textContent = "OCR failed: " + (err?.message || err);
+      } finally {
+        runOcrBtn.disabled = false;
+      }
+    });
+
+    copyBtn.addEventListener("click", async () => {
+      if (!outputText.value) return;
+      await navigator.clipboard.writeText(outputText.value);
+      statusText.textContent = "Copied text to clipboard.";
+    });
+
+    downloadBtn.addEventListener("click", () => {
+      if (!outputText.value) return;
+      const blob = new Blob([outputText.value], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "ocr-output.txt";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    // ----- Public Gallery Logic -----
+    function getGalleryItems() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return [...DEFAULT_ITEMS];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) && parsed.length ? parsed : [...DEFAULT_ITEMS];
+      } catch {
+        return [...DEFAULT_ITEMS];
+      }
+    }
+
+    function saveGalleryItems(items) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    }
+
+    function formatDate(iso) {
+      try {
+        return new Date(iso).toLocaleDateString(undefined, {
+          year: "numeric",
+          month: "short",
+          day: "numeric"
+        });
+      } catch {
+        return "";
+      }
+    }
+
+    function makeThumbnailDataUrl(imgEl, maxW = 900) {
+      const scale = Math.min(1, maxW / imgEl.naturalWidth);
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(imgEl.naturalWidth * scale));
+      c.height = Math.max(1, Math.round(imgEl.naturalHeight * scale));
+      c.getContext("2d").drawImage(imgEl, 0, 0, c.width, c.height);
+      return c.toDataURL("image/jpeg", 0.78);
+    }
+
+    function renderGallery() {
+      const q = (gallerySearch.value || "").trim().toLowerCase();
+      const langFilter = galleryFilterLang.value;
+      const allItems = getGalleryItems();
+
+      const filtered = allItems.filter((item) => {
+        if (langFilter !== "all" && item.lang !== langFilter) return false;
+        if (!q) return true;
+        return (
+          (item.title || "").toLowerCase().includes(q) ||
+          (item.author || "").toLowerCase().includes(q) ||
+          (item.text || "").toLowerCase().includes(q)
+        );
+      });
+
+      galleryCount.textContent = filtered.length + " फोटोहरू";
+      galleryGrid.innerHTML = "";
+
+      if (!filtered.length) {
+        const empty = document.createElement("div");
+        empty.className = "empty";
+        empty.style.gridColumn = "1 / -1";
+        empty.textContent = "कुनै फोटो फेला परेन।";
+        galleryGrid.appendChild(empty);
+        return;
+      }
+
+      filtered.forEach((item) => {
+        const card = document.createElement("article");
+        card.className = "g-item";
+
+        const img = document.createElement("img");
+        img.src = item.imageDataUrl;
+        img.alt = item.title || "Gallery image";
+        img.addEventListener("click", () => openModal(item));
+
+        const body = document.createElement("div");
+        body.className = "g-body";
+
+        const badge = document.createElement("span");
+        badge.className = "g-badge";
+        badge.textContent = LANG_LABELS[item.lang] || item.lang || "Other";
+
+        const title = document.createElement("div");
+        title.className = "g-title";
+        title.textContent = item.title || "Untitled Paper";
+
+        const meta = document.createElement("div");
+        meta.className = "g-meta";
+        meta.textContent = (item.author || "Anonymous") + " · " + formatDate(item.createdAt);
+
+        const snippet = document.createElement("div");
+        snippet.className = "g-snippet";
+        snippet.textContent = item.text || "(No OCR text yet)";
+
+        const actions = document.createElement("div");
+        actions.className = "g-actions";
+
+        const viewBtn = document.createElement("button");
+        viewBtn.className = "secondary";
+        viewBtn.textContent = "हेर्नुहोस्";
+        viewBtn.addEventListener("click", () => openModal(item));
+
+        const loadBtn = document.createElement("button");
+        loadBtn.className = "gallery-btn";
+        loadBtn.textContent = "OCR लोड";
+        loadBtn.addEventListener("click", () => {
+          langSelect.value = item.lang || "eng";
+          outputText.value = item.text || "";
+          loadDataUrlIntoEditor(item.imageDataUrl, "Loaded from Public Gallery: " + (item.title || ""));
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        });
+
+        actions.append(viewBtn, loadBtn);
+
+        if (!item.isSample) {
+          const delBtn = document.createElement("button");
+          delBtn.className = "danger";
+          delBtn.textContent = "हटाउनुहोस्";
+          delBtn.addEventListener("click", () => {
+            const next = getGalleryItems().filter((x) => x.id !== item.id);
+            saveGalleryItems(next);
+            renderGallery();
+          });
+          actions.appendChild(delBtn);
+        }
+
+        body.append(badge, title, meta, snippet, actions);
+        card.append(img, body);
+        galleryGrid.appendChild(card);
+      });
+    }
+
+    function openModal(item) {
+      activeModalItem = item;
+      modalTitle.textContent = item.title || "Untitled Paper";
+      modalMeta.textContent = (item.author || "Anonymous") + " · " + (LANG_LABELS[item.lang] || item.lang) + " · " + formatDate(item.createdAt);
+      modalImg.src = item.imageDataUrl;
+      modalText.textContent = item.text || "(No extracted text)";
+      galleryModal.classList.add("open");
+    }
+
+    function closeModal() {
+      galleryModal.classList.remove("open");
+      activeModalItem = null;
+    }
+
+    modalClose.addEventListener("click", closeModal);
+    galleryModal.addEventListener("click", (e) => {
+      if (e.target === galleryModal) closeModal();
+    });
+
+    modalLoadBtn.addEventListener("click", () => {
+      if (!activeModalItem) return;
+      langSelect.value = activeModalItem.lang || "eng";
+      outputText.value = activeModalItem.text || "";
+      loadDataUrlIntoEditor(activeModalItem.imageDataUrl, "Loaded from Public Gallery: " + (activeModalItem.title || ""));
+      closeModal();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+
+    modalCopyBtn.addEventListener("click", async () => {
+      if (!activeModalItem?.text) return;
+      await navigator.clipboard.writeText(activeModalItem.text);
+      statusText.textContent = "Gallery OCR text copied.";
+    });
+
+    publicConsent.addEventListener("change", () => {
+      publishBtn.disabled = !(sourceImage && publicConsent.checked);
+    });
+
+    publishBtn.addEventListener("click", () => {
+      if (!sourceImage || !publicConsent.checked) return;
+      const thumbUrl = makeThumbnailDataUrl(sourceImage, 900);
+      const newItem = {
+        id: "item-" + Date.now(),
+        title: (galleryTitle.value || "").trim() || "Untitled Paper",
+        author: (galleryAuthor.value || "").trim() || "Anonymous",
+        lang: langSelect.value,
+        createdAt: new Date().toISOString(),
+        imageDataUrl: thumbUrl,
+        text: outputText.value || "",
+        isSample: false
+      };
+
+      const items = getGalleryItems();
+      items.unshift(newItem);
+      try {
+        saveGalleryItems(items);
+        galleryTitle.value = "";
+        publicConsent.checked = false;
+        publishBtn.disabled = true;
+        renderGallery();
+        statusText.textContent = "फोटो पब्लिक ग्यालरीमा थपियो।";
+      } catch (err) {
+        statusText.textContent = "ग्यालरीमा सेभ गर्न सकिएन (storage full हुन सक्छ): " + (err?.message || err);
+      }
+    });
+
+    gallerySearch.addEventListener("input", renderGallery);
+    galleryFilterLang.addEventListener("change", renderGallery);
+    refreshGalleryBtn.addEventListener("click", renderGallery);
+
+    renderGallery();
+  </script>
+</body>
+</html>
